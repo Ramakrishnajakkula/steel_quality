@@ -1,0 +1,128 @@
+{
+  "best_val_acc": 0.71,
+  "test_loss": 1.0703510511089378,
+  "test_acc": 0.529577464900666,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 1.3287180185317993,
+      "train_acc": 0.395,
+      "val_loss": 1.943075613975525,
+      "val_acc": 0.08,
+      "epoch_time_sec": 26.716601371765137
+    },
+    {
+      "epoch": 2,
+      "train_loss": 1.2282641124725342,
+      "train_acc": 0.43,
+      "val_loss": 0.8829169845581055,
+      "val_acc": 0.71,
+      "epoch_time_sec": 25.31370997428894
+    },
+    {
+      "epoch": 3,
+      "train_loss": 1.1935024070739746,
+      "train_acc": 0.5,
+      "val_loss": 1.0025861549377442,
+      "val_acc": 0.57,
+      "epoch_time_sec": 27.30825114250183
+    }
+  ],
+  "label_mapping": {
+    "0": "corrosion",
+    "1": "cracks",
+    "2": "pitting",
+    "3": "scratches"
+  },
+  "config": {
+    "epochs": 3,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "weight_decay": 0.0001,
+    "num_workers": 0,
+    "max_train_samples": 200,
+    "max_val_samples": 100
+  },
+  "classification_report": {
+    "corrosion": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1-score": 0.0,
+      "support": 120.0
+    },
+    "cracks": {
+      "precision": 0.19376391982182628,
+      "recall": 0.6444444444444445,
+      "f1-score": 0.2979452054794521,
+      "support": 135.0
+    },
+    "pitting": {
+      "precision": 0.7794117647058824,
+      "recall": 0.6170763260025873,
+      "f1-score": 0.6888086642599278,
+      "support": 773.0
+    },
+    "scratches": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1-score": 0.0,
+      "support": 37.0
+    },
+    "accuracy": 0.5295774647887324,
+    "macro avg": {
+      "precision": 0.24329392113192716,
+      "recall": 0.315380192611758,
+      "f1-score": 0.24668846743484496,
+      "support": 1065.0
+    },
+    "weighted avg": {
+      "precision": 0.5902755148296653,
+      "recall": 0.5295774647887324,
+      "f1-score": 0.537719906302958,
+      "support": 1065.0
+    }
+  },
+  "confusion_matrix": {
+    "matrix": [
+      [
+        0,
+        34,
+        86,
+        0
+      ],
+      [
+        0,
+        87,
+        48,
+        0
+      ],
+      [
+        1,
+        292,
+        477,
+        3
+      ],
+      [
+        0,
+        36,
+        1,
+        0
+      ]
+    ],
+    "labels": [
+      "corrosion",
+      "cracks",
+      "pitting",
+      "scratches"
+    ]
+  },
+  "roc_auc": {
+    "macro_ovr": 0.6906230887554874,
+    "per_class": {
+      "corrosion": 0.7233245149911817,
+      "cracks": 0.6829908403026681,
+      "pitting": 0.5927160679792305,
+      "scratches": 0.7634609317488695
+    }
+  }
+}

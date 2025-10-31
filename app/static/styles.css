@@ -1,0 +1,135 @@
+body {
+  font-family: "Segoe UI", Tahoma, sans-serif;
+  background-color: #f5f7fb;
+  color: #1f2933;
+  margin: 0;
+}
+
+main.container {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 3rem;
+}
+
+header h1 {
+  margin-bottom: 0.25rem;
+}
+
+header p {
+  margin-top: 0;
+  color: #52606d;
+}
+
+.card {
+  background: #ffffff;
+  border-radius: 10px;
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.08);
+  padding: 1.75rem;
+  margin-top: 1.5rem;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+label {
+  font-weight: 600;
+}
+
+select,
+input[type="number"] {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+  font-size: 1rem;
+}
+
+input[type="file"] {
+  padding: 0.35rem 0;
+  font-size: 0.95rem;
+}
+
+button {
+  justify-self: start;
+  padding: 0.7rem 1.5rem;
+  background: linear-gradient(135deg, #2563eb, #0ea5e9);
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover {
+  opacity: 0.92;
+}
+
+.alert {
+  margin-top: 1.5rem;
+  padding: 1rem 1.25rem;
+  border-radius: 6px;
+}
+
+.alert-error {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.results table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+}
+
+.results th,
+.results td {
+  padding: 0.65rem 0.5rem;
+  text-align: left;
+  border-bottom: 1px solid #e4e7eb;
+}
+
+.results th {
+  color: #334155;
+  font-weight: 600;
+}
+
+.lead {
+  font-size: 1.35rem;
+  margin-bottom: 0.5rem;
+}
+
+.meta {
+  color: #64748b;
+}
+
+.hint {
+  margin: -0.35rem 0 0.4rem;
+  font-size: 0.85rem;
+  color: #8091a5;
+}
+
+details {
+  margin-top: 1rem;
+}
+
+.preview {
+  margin: 1rem 0 1.5rem;
+  text-align: center;
+}
+
+.preview img {
+  max-width: 320px;
+  width: 100%;
+  border-radius: 8px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+}
+
+.preview figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+  color: #6b7280;
+  word-break: break-all;
+}

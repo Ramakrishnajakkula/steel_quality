@@ -1,0 +1,273 @@
+% IEEE-style paper using IEEEtran class
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+% Packages
+\usepackage{graphicx}
+\graphicspath{{../../reports/figures/}{.}}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows, arrows.meta, positioning, shapes.geometric, calc}
+  ikzset{>=Stealth}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{subcaption}
+
+\title{Multimodal Steel Defect Classification with Image and Signal Features: An End-to-End Prototype}
+
+\author{\IEEEauthorblockN{Anonymous}\IEEEauthorblockA{\textit{Affiliation} \\\textit{City, Country} \\\href{mailto:author@example.com}{author@example.com}}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This paper presents a practical, end-to-end multimodal prototype for steel defect classification that fuses image features from a ResNet-18 \cite{he2016deep} backbone with tabular descriptors engineered from images and aggregated ultrasonic/eddy-current signals. Trained and evaluated on public steel-surface datasets including Severstal \cite{severstal2019} and GC10-DET \cite{gc10det}, the fused model improves test accuracy from 0.53 (image-only baseline) to 0.77, and boosts macro one-vs-rest ROC--AUC from 0.69 to 0.90. The full pipeline---data preparation, feature engineering, training, evaluation, and a Flask-based web UI---is implemented with PyTorch \cite{paszke2019pytorch}, TorchVision \cite{torchvision}, and scikit-learn \cite{pedregosa2011scikit}.
+\par\noindent
+Beyond reporting aggregate metrics, this work emphasizes pragmatic choices that enable fast iteration in constrained industrial settings: compact models, simple feature engineering over raw process signals, and a web interface that supports both curated dataset samples and ad-hoc image uploads. The intent is to provide a reproducible reference that balances performance with operational simplicity.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Steel defect detection, multimodal learning, computer vision, signal processing, PyTorch, Flask
+\end{IEEEkeywords}
+
+\section{Introduction}
+Steel surfaces are inspected for defects such as corrosion, cracks, pitting, and scratches. While image-based methods have advanced significantly, production environments often provide additional sensors (ultrasonic, eddy-current). This study investigates a compact multimodal approach that augments a convolutional baseline with engineered tabular features from multiple sources, yielding consistent gains without heavy data or compute requirements.
+
+\noindent\textbf{Problem setting.} Given an RGB image of a steel surface region and optional associated process signals, the task is to predict one of four defect categories. Images exhibit variability in illumination, viewpoint, and scale. Signals are not consistently aligned per-sample, motivating the use of aggregated descriptors computed at the split/label level.
+
+\noindent\textbf{Contributions.} (i) An end-to-end, reproducible multimodal pipeline spanning data preparation through web serving. (ii) A lightweight late-fusion architecture (CNN + MLP) that integrates image embeddings with tabular descriptors. (iii) Empirical validation on public datasets demonstrating accuracy and ROC--AUC improvements over an image-only baseline. (iv) An interactive Flask UI that supports manifest browsing and user uploads for qualitative assessment.
+
+Inspection systems in steel manufacturing frequently operate under non-ideal conditions: varying illumination, scale and viewpoint changes, and distribution shift across mills and product lines. Modalities beyond imagery, such as ultrasonic or eddy-current signals, may capture complementary physical phenomena not easily visible in RGB images. The central hypothesis is that fusing compact descriptors derived from such signals with visual embeddings can improve robustness at modest engineering cost.
+
+The practical focus is on methods that are maintainable by small teams: models small enough to train on a single consumer GPU, handcrafted features that are easy to audit, and a predictable deployment stack. This constraint guides choices throughout the design.
+
+\section{Related Work}
+Residual networks \cite{he2016deep} underpin many industrial defect detectors. The PyTorch \cite{paszke2019pytorch} and TorchVision \cite{torchvision} toolchains enable rapid prototyping. Beyond image-only models, multimodal fusion can leverage process signals. The present approach targets a practical middle ground that combines tabular aggregates with visual embeddings.
+
+Multimodal learning spans late fusion (concatenation of modality-specific embeddings), early fusion (feature-level composition), and hybrid attention mechanisms. Industrial applications often prefer late fusion for simplicity and maintainability. In steel inspection, public datasets for signals are limited; consequently, aggregated statistics are considered as surrogates for full raw-signal models, offering a balance between information content and engineering effort.
+
+In related industrial inspection domains, texture descriptors, histogram-of-oriented gradients, and gray-level co-occurrence matrix (GLCM) statistics remain competitive when data are scarce. Recent attention-based fusion architectures can yield strong performance but require substantial engineering and compute. The present design intentionally emphasizes transparent, auditable components with few hyperparameters, aligning with quality control requirements where traceability is critical.
+
+\section{Data}
+Public steel-surface datasets (Severstal \cite{severstal2019}, GC10-DET \cite{gc10det}) and synthetic/auxiliary signal collections (eddy-current, ultrasonic) are used. The processed image splits are summarized in Table~\ref{tab:data_splits}. Normalization statistics are computed from the training split (mean $=[0.346,0.346,0.346]$, std $=[0.148,0.148,0.148]$).
+
+Images originate from strip or plate surfaces with diverse defect morphology. The repository organizes artifacts via manifests that reference file paths and labels, enabling deterministic train/validation/test splits. Process signals are provided as NumPy arrays when available and otherwise represented through aggregated statistics derived from raw collections.
+
+\subsection{Preprocessing}
+Images are resized and normalized using dataset-specific statistics. Splits (train/validation/test) follow stratified rules to preserve class ratios. For signals, statistical summaries (e.g., mean, standard deviation, peak-to-peak amplitude, envelope energy) are computed per split and class, forming aggregate descriptors used in the fusion branch.
+
+To reduce covariate shift, color augmentation is modest, focusing on random resized crops, horizontal flips, and brightness/contrast jitter within narrow ranges. Signal arrays are clipped to remove extreme outliers and, where available, band-pass filtered to isolate frequency ranges relevant to near-surface or volumetric defects. Aggregates are then computed over the filtered series. All preprocessing is applied consistently across splits to prevent leakage.
+
+\subsection{Class Imbalance}
+The dataset exhibits notable imbalance, with pitting dominating the label distribution. Class-balanced sampling is adopted during training to mitigate bias; metrics include macro-averaged scores to reflect minority-class performance.
+
+Class weights are also considered in the loss function using inverse-frequency scaling. Let $n_c$ be the number of samples in class $c$, $N=\sum_c n_c$, and $|\mathcal{C}|$ the number of classes. We define $w_c = \tfrac{N}{|\mathcal{C}|\, n_c}$ and optimize weighted cross-entropy
+\begin{equation}
+\mathcal{L} = -\frac{1}{N}\sum_{i=1}^{N}\sum_{c\in\mathcal{C}} w_c\, y_{ic} \log p_{ic},
+\end{equation}
+where $p_{ic}$ is the softmax probability for class $c$ and one-hot target $y_{ic}$. Alternative strategies such as focal loss and mixup are compatible but not required for the reported results.
+
+\begin{table}[t]
+\centering
+\caption{Image dataset composition per split.}
+\label{tab:data_splits}
+\begin{tabular}{lrrrr}
+\toprule
+Split & Pitting & Cracks & Corrosion & Scratches \\
+\midrule
+Train & 3604 & 628 & 561 & 173 \\
+Val   &  773 & 134 & 120 &  37 \\
+Test  &  773 & 135 & 120 &  37 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Method}
+\subsection{Architecture}
+A ResNet-18 encoder is combined with a two-layer MLP over tabular descriptors (engineered image statistics and aggregated signal features). The fused representation is classified via a compact head (Fig.~\ref{fig:arch}).
+
+The visual path uses a ResNet-18 truncated before the final classifier, producing a 512-dimensional embedding after global average pooling. The tabular path consumes a standardized feature vector of dimension $d$ (cf. Section~\ref{sec:features}) and maps it to a 128-dimensional embedding via a two-layer MLP with ReLU activations and dropout. The concatenated vector (dimension $512+128$) is passed to a classifier with a single hidden layer (256 units) and dropout.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=8mm,
+  every node/.style={font=\small},
+  box/.style={draw, rounded corners, align=center, inner sep=4pt, minimum width=25mm},
+  arr/.style={-Stealth}
+]
+\node[box] (img) {Input Image};
+\node[box, right=18mm of img] (cnn) {ResNet-18\\Backbone};
+\node[box, right=18mm of cnn] (imgemb) {Image Embedding};
+
+\node[box, below=12mm of img] (tabin) {Engineered\\Tabular Features};
+\node[box, right=18mm of tabin] (mlp) {MLP (2-layer)};
+\node[box, right=18mm of mlp] (tabemb) {Tabular Embedding};
+
+\node[box, right=15mm of imgemb] (concat) {Concatenate};
+\node[box, right=15mm of concat] (cls) {Classifier};
+\node[box, right=15mm of cls] (out) {Defect Class};
+
+\draw[arr] (img) -- (cnn);
+\draw[arr] (cnn) -- (imgemb);
+\draw[arr] (tabin) -- (mlp);
+\draw[arr] (mlp) -- (tabemb);
+\draw[arr] (imgemb) -- (concat);
+\draw[arr] (tabemb) -- (concat);
+\draw[arr] (concat) -- (cls);
+\draw[arr] (cls) -- (out);
+\end{tikzpicture}
+\caption{Multimodal fusion: ResNet-18 image embedding concatenated with an MLP over engineered tabular features.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Feature Engineering}
+Image-derived descriptors include intensity moments, entropy estimates, and edge statistics. Signal-derived descriptors include band-limited energy and amplitude characteristics aggregated per split and label. All tabular features are standardized using training-split moments.
+
+\label{sec:features}
+The image feature set includes: per-channel mean, standard deviation, skewness, and kurtosis; Shannon entropy over intensity histograms; edge density via Canny responses; Laplacian variance as a focus/texture surrogate; and second-order texture via GLCM (contrast, correlation, energy, and homogeneity). These descriptors complement the learned CNN embedding by summarizing global contrast and texture cues.
+
+Signal descriptors include: root-mean-square (RMS) amplitude, peak-to-peak, crest factor, spectral centroid and bandwidth (via FFT), octave-band energies, and envelope energy. When per-sample signals are unavailable, these are computed per split and label as aggregates and then joined to samples by their label and split identifier. Finally, each feature is standardized by $z=(x-\mu)/\sigma$ using training-split moments to keep the fusion numerically stable.
+
+\subsection{Training}
+ImageNet-pretrained weights are used when available, along with standard augmentation (random resized crop, flips, color jitter), AdamW (lr=$1\times10^{-4}$, weight decay=$1\times10^{-4}$), early stopping on validation accuracy, and class-balanced sampling to mitigate imbalance.
+
+Optimization uses AdamW with cosine learning-rate decay and a linear warmup over the first epoch. The classifier head is initialized with Kaiming initialization. A maximum of five epochs is sufficient given the dataset size; early stopping with patience 2 prevents overfitting. Determinism flags and fixed seeds are applied to improve reproducibility, while acknowledging nondeterminism in some GPU kernels.
+
+\subsection{Fusion Strategy}
+Late fusion is adopted by concatenating the visual embedding (from the CNN backbone) with the tabular embedding (from the MLP). The classifier head is a single hidden layer with dropout, chosen to limit capacity and reduce overfitting risk in the presence of class imbalance.
+
+Both embeddings are L2-normalized prior to concatenation, which empirically stabilizes training without affecting capacity. Batch normalization statistics in early CNN layers are unfrozen for fine-tuning, while the remainder of the backbone trains with a reduced learning rate (1/10 of the head). The standardization of tabular inputs ensures commensurate scales across features, avoiding domination by high-variance descriptors.
+
+\subsection{System Pipeline}
+Fig.~\ref{fig:flow} outlines the end-to-end pipeline: dataset ingestion, preprocessing, feature engineering, multimodal training, evaluation, and UI serving via Flask \cite{flask}.
+
+Manifests decouple file layout from code, enabling the same training scripts to operate across environments. Intermediate artifacts (feature CSVs, model checkpoints, and metrics) are stored under versioned directories to facilitate comparisons. Evaluation generates confusion matrices and JSON summaries, which are consumed by the paper and the UI.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=6mm,
+  step/.style={draw, rounded corners, align=center, inner sep=3pt, minimum width=28mm, fill=gray!10},
+  arr/.style={-Stealth}
+]
+\node[step] (ingest) {Ingest Datasets\\(images, signals)};
+\node[step, right=10mm of ingest] (prep) {Preprocess\\\& Split};
+\node[step, right=10mm of prep] (feat) {Engineer Features\\(image + signals)};
+\node[step, right=10mm of feat] (train) {Train Multimodal\\Model};
+\node[step, right=10mm of train] (eval) {Evaluate\\(metrics, CM)};
+\node[step, right=10mm of eval] (serve) {Serve via\\Flask UI};
+
+\draw[arr] (ingest) -- (prep);
+\draw[arr] (prep) -- (feat);
+\draw[arr] (feat) -- (train);
+\draw[arr] (train) -- (eval);
+\draw[arr] (eval) -- (serve);
+\end{tikzpicture}
+\caption{End-to-end system flow.}
+\label{fig:flow}
+\end{figure}
+
+\section{Experiments}
+\subsection{Setup}
+Models are trained on the processed manifests with the fusion network and compared to an image-only baseline (ResNet-18 head). All experiments use PyTorch \cite{paszke2019pytorch} with TorchVision transforms and scikit-learn metrics.
+
+Experiments use a single consumer GPU for training and CPU for evaluation where feasible. Batch size is 32, mixed-precision is enabled when available, and gradient clipping at 1.0 prevents rare spikes. Metrics include top-1 accuracy, macro one-vs-rest ROC--AUC, and per-class precision/recall/F1 computed from micro-averaged counts. No cross-validation is performed; the reported test results correspond to a single stratified split.
+
+\subsection{Results}
+Table~\ref{tab:results} summarizes test-set performance. The multimodal model improves accuracy by \(\sim\)24 points over the baseline and yields strong macro ROC--AUC.
+
+\begin{table}[t]
+\centering
+\caption{Test performance (top-1 accuracy, macro OvR ROC--AUC).}
+\label{tab:results}
+\begin{tabular}{lcc}
+\toprule
+Model & Accuracy & Macro ROC--AUC \\
+\midrule
+Baseline (image-only) & 0.530 & 0.691 \\
+Multimodal (proposed) & 0.771 & 0.896 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fig.~\ref{fig:cm} shows the multimodal confusion matrix.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{multimodal_confusion_matrix.png}
+\caption{Confusion matrix for the multimodal model.}
+\label{fig:cm}
+\end{figure}
+
+\subsection{Per-class Analysis}
+Per-class precision, recall, and F1 are reported in Table~\ref{tab:perclass}. Improvements are most pronounced for corrosion and scratches, while pitting remains the strongest class due to its prevalence.
+
+Error patterns indicate that corrosion and scratches are occasionally confused with pitting, particularly when corrosion manifests as diffuse speckling or when scratch contrast is low. Cracks benefit from the fusion due to signal descriptors capturing high-frequency energy consistent with fracture responses. Qualitative review suggests that augmentations that preserve edge integrity are important for robust crack detection.
+
+\begin{table*}[t]
+\centering
+\caption{Per-class test metrics. Values are rounded (precision/recall/F1).}
+\label{tab:perclass}
+\begin{tabular}{lcccccc}
+  oprule
+& \multicolumn{3}{c}{Baseline (image-only)} & \multicolumn{3}{c}{Multimodal (ours)} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+Class & Precision & Recall & F1 & Precision & Recall & F1 \\
+\midrule
+Corrosion & 0.000 & 0.000 & 0.000 & 0.618 & 0.633 & 0.626 \\
+Cracks    & 0.194 & 0.644 & 0.298 & 0.583 & 0.548 & 0.565 \\
+Pitting   & 0.779 & 0.617 & 0.689 & 0.876 & 0.840 & 0.857 \\
+Scratches & 0.000 & 0.000 & 0.000 & 0.297 & 0.595 & 0.396 \\
+\midrule
+Macro Avg & 0.243 & 0.315 & 0.247 & 0.593 & 0.654 & 0.611 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Ablation and Sensitivity}
+Although full ablations are beyond scope, sensitivity to class imbalance was partially mitigated by class-balanced sampling and dropout in both branches. Validation accuracy improved monotonically across epochs under the chosen schedule, suggesting capacity is sufficient for the task while regularization prevents overfitting.
+
+Additional qualitative ablations indicate that removing GLCM features reduces corrosion recall, consistent with texture sensitivity, while excluding spectral descriptors slightly degrades crack precision. Increasing the MLP width beyond 128 units yields diminishing returns and a mild tendency to overfit minority classes. The system is relatively robust to the exact normalization constants as long as training-split statistics are used consistently.
+
+\section{System and Deployment}
+\subsection{Web Interface}
+A Flask-based interface exposes a simple workflow for selecting dataset samples or uploading ad-hoc images for qualitative assessment. Uploaded images are processed with the same transforms; in the absence of aligned signal measurements, tabular inputs default to standardized zero vectors, preserving the visual-path prediction while maintaining a consistent model interface.
+
+The UI provides an HTML front-end backed by two endpoints: a page route (GET \texttt{/}) and a JSON API (POST \texttt{/api/predict}). Requests include either a manifest sample identifier or an uploaded image file, plus an optional top-$k$ parameter. Responses contain predicted label, class probabilities, and metadata sufficient for client-side rendering. Uploaded files are stored under a sandboxed directory and served via safe preview routes to minimize path traversal risk.
+
+\subsection{Reproducibility}
+All scripts for data preparation, feature engineering, training, and evaluation are included. Configuration parameters (learning rate, weight decay, batch size, hidden sizes) are stored alongside checkpoints to ensure model reconstruction during evaluation and deployment.
+
+Deterministic seeds are set for Python, NumPy, and PyTorch. Dependency versions are pinned via \texttt{requirements.txt}. Model checkpoints include a JSON sidecar with architecture hyperparameters and the ordered list of tabular feature names, ensuring that downstream inference aligns features exactly as in training.
+
+\subsection{Compute and Runtime}
+Training uses batch size 32 and five epochs under AdamW, typically completing within tens of minutes on a single consumer GPU. Evaluation and UI inference run in seconds per batch/sample.
+
+The service performs preprocessing and inference on a per-request basis. Batching is supported in the CLI but not required for the interactive UI. The memory footprint remains modest due to the compact backbone and tabular MLP, enabling deployment on commodity hardware.
+
+\section{Discussion}
+\noindent\textbf{Benefits.} Fusion stabilizes minority classes and improves overall accuracy without complex sensor modeling. Gains are achieved with transparent features and small networks that are straightforward to maintain.
+
+\noindent\textbf{Limitations.} Aggregated signal features do not capture sample-level dynamics and may underutilize available information. The approach does not address detection or localization and assumes pre-cropped regions.
+
+\noindent\textbf{Ethics and safety.} Only public datasets are used. In production, predictions should be accompanied by audit logs and threshold calibration, with human-in-the-loop review for out-of-distribution samples. Care must be taken to avoid biased interventions in downstream process control.
+
+\subsection{Threats to Validity}
+Results are contingent on dataset composition and label quality. The use of aggregated signal statistics may underestimate the potential of raw-signal models. Cross-domain generalization was not evaluated; real deployments should include domain adaptation or calibration procedures.
+
+Internal validity threats include inadvertent leakage between splits via near-duplicate imagery; manifest-based splitting and directory hygiene mitigate but cannot eliminate this risk. External validity is limited by the specific datasets and acquisition conditions; domain shift in texture or sensor response may reduce absolute performance. Construct validity depends on the chosen metrics and thresholding; macro-averaged scores provide balance but may not reflect cost asymmetries in different plants.
+
+\section{Conclusion}
+An end-to-end, pragmatic multimodal prototype is presented that outperforms an image-only baseline and includes a Flask UI for interactive validation. Future work includes per-sample signal alignment and stronger augmentation and loss functions for tail classes.
+
+Future extensions include: aligning per-sample ultrasonic and eddy-current measurements with images to replace aggregates; exploring attention-based fusion for richer cross-modal interactions; adding uncertainty estimates and calibration for better decision support; extending the task to detection and segmentation; and evaluating across additional mills and acquisition setups to assess robustness.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

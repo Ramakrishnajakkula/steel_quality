@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Multimodal Steel Defect Classifier</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>Multimodal Steel Defect Classifier</h1>
+      <p>Select an existing sample from the processed dataset to preview the fused model predictions.</p>
+    </header>
+
+    {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+
+    <section class="card">
+      <form method="post" enctype="multipart/form-data" class="form-grid">
+        <label for="sample_id">Sample</label>
+  <select id="sample_id" name="sample_id">
+          <option value="">Choose a sample…</option>
+          {% for sample in samples %}
+          <option value="{{ sample.filepath }}" {% if sample.filepath == selected %}selected{% endif %}>
+            {{ sample.split|capitalize }} · {{ sample.label|capitalize }} · {{ sample.filepath }}
+          </option>
+          {% endfor %}
+        </select>
+
+        <label for="upload">Upload image (optional)</label>
+        <input id="upload" name="upload" type="file" accept="image/*" />
+        <p class="hint">Select an existing dataset sample or upload a new image from your device.</p>
+
+        <label for="top_k">Top-k predictions</label>
+        <input id="top_k" name="top_k" type="number" min="1" max="10" value="{{ default_top_k }}" />
+
+        <button type="submit">Run inference</button>
+      </form>
+    </section>
+
+    {% if prediction %}
+    <section class="card results">
+      <h2>Prediction</h2>
+      <p class="lead"><strong>{{ prediction.predicted_label|capitalize }}</strong></p>
+      <p class="meta">
+        {% if prediction.input_type == 'manifest' %}
+          Dataset sample
+          {% if prediction.metadata %}
+            · Split: {{ prediction.metadata.split|capitalize }}
+            · Manifest label: {{ prediction.metadata.label }}
+          {% endif %}
+        {% else %}
+          Uploaded image
+        {% endif %}
+      </p>
+      {% if prediction.display_url %}
+      <figure class="preview">
+        <img src="{{ prediction.display_url }}" alt="Sample preview" />
+        <figcaption>{{ prediction.display_caption }}</figcaption>
+      </figure>
+      {% endif %}
+      <table>
+        <thead>
+          <tr>
+            <th>Class</th>
+            <th>Probability</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for entry in prediction.probabilities %}
+          <tr>
+            <td>{{ entry.label }}</td>
+            <td>{{ '%0.2f'|format(entry.probability * 100) }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <details>
+        <summary>Show all class probabilities</summary>
+        <ul>
+          {% for label, prob in prediction.all_probabilities.items() %}
+          <li>{{ label }} — {{ '%0.2f'|format(prob * 100) }}%</li>
+          {% endfor %}
+        </ul>
+      </details>
+    </section>
+    {% endif %}
+  </main>
+</body>
+</html>
